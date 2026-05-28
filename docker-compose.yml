@@ -1,0 +1,105 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:latest
+    container_name: mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - luxury-hotel-network
+
+  auth-service:
+    build: ./auth-service
+    container_name: auth-service
+    ports:
+      - "5001:5001"
+    environment:
+      - PORT=5001
+      - MONGO_URI=mongodb://mongodb:27017/auth_db
+      - JWT_SECRET=supersecretluxuryjwtkey123!
+      - NODE_ENV=production
+    depends_on:
+      - mongodb
+    networks:
+      - luxury-hotel-network
+
+  hotel-service:
+    build: ./hotel-service
+    container_name: hotel-service
+    ports:
+      - "5002:5002"
+    environment:
+      - PORT=5002
+      - MONGO_URI=mongodb://mongodb:27017/hotel_db
+      - JWT_SECRET=supersecretluxuryjwtkey123!
+      - AUTH_SERVICE_URL=http://auth-service:5001
+      - NODE_ENV=production
+    depends_on:
+      - mongodb
+      - auth-service
+    networks:
+      - luxury-hotel-network
+
+  booking-service:
+    build: ./booking-service
+    container_name: booking-service
+    ports:
+      - "5003:5003"
+    environment:
+      - PORT=5003
+      - MONGO_URI=mongodb://mongodb:27017/booking_db
+      - JWT_SECRET=supersecretluxuryjwtkey123!
+      - HOTEL_SERVICE_URL=http://hotel-service:5002
+      - AUTH_SERVICE_URL=http://auth-service:5001
+      - NODE_ENV=production
+    depends_on:
+      - mongodb
+      - hotel-service
+    networks:
+      - luxury-hotel-network
+
+  payment-service:
+    build: ./payment-service
+    container_name: payment-service
+    ports:
+      - "5004:5004"
+    environment:
+      - PORT=5004
+      - MONGO_URI=mongodb://mongodb:27017/payment_db
+      - JWT_SECRET=supersecretluxuryjwtkey123!
+      - BOOKING_SERVICE_URL=http://booking-service:5003
+      - AUTH_SERVICE_URL=http://auth-service:5001
+      - NODE_ENV=production
+    depends_on:
+      - mongodb
+      - booking-service
+    networks:
+      - luxury-hotel-network
+
+  frontend:
+    build: ./frontend
+    container_name: hotel-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_AUTH_API=http://localhost:5001/api/auth
+      - VITE_HOTEL_API=http://localhost:5002/api/hotels
+      - VITE_BOOKING_API=http://localhost:5003/api/bookings
+      - VITE_PAYMENT_API=http://localhost:5004/api/payments
+    depends_on:
+      - auth-service
+      - hotel-service
+      - booking-service
+      - payment-service
+    networks:
+      - luxury-hotel-network
+
+volumes:
+  mongo-data:
+
+networks:
+  luxury-hotel-network:
+    driver: bridge
